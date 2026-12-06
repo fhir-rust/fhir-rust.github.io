@@ -108,6 +108,32 @@ elements exist, never in how an element is mapped.
   round-trip-of-default pattern (spec 07, and
   [`../agents/testing.md`](../agents/testing.md)).
 
+  With the `xml` feature, an empty element has the same meaning whether
+  written with a self-closing tag or a separate end tag. This applies to the
+  resource root and to primitive values. Reaching the end of input while
+  the resource is still open is an error.
+
+  XML attributes preserve their values across a round trip, including tabs
+  and line breaks. The reader resolves predefined entities and numeric
+  character references before interpreting a FHIR primitive.
+
+  When an element reuses a backbone through `contentReference`, the XML
+  reader uses the referenced definition for the types and cardinalities of
+  its children.
+
+- **R6.14** In XML, `resourceType` names a resource's element and is written
+  nowhere else. An object is written as an embedded resource only in a slot
+  typed `Resource` (`contained`, `issues`, `outcome`, `resource`); an element
+  *named* `resourceType` MUST be written like any other. *Added 2026-12-05
+  (audit **F-137**).*
+- **R6.15** The XML writer MUST write an element's children in the order its
+  definition lists them. The order is that in which the typed model serializes
+  its fields, which the generator takes from the StructureDefinition snapshot. A
+  release's `xml::to_xml` MUST give the same order to a resource held as JSON,
+  including `Bundle.entry.resource`, by typing it; one that does not type keeps
+  the order it serializes. The release-independent `fhir::xml::to_xml` cannot
+  type an embedded resource. *Added 2026-12-05 (audit **F-129**).*
+
 ## Acceptance criteria
 
 1. A representative resource with nested backbones and choice fields round-trips

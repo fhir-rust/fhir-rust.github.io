@@ -15,6 +15,9 @@
   | `/{version}/$export` | `GET` (Bulk Data kick-off, `SV2.15`) |
   | `/{version}/$export-status/{job}` | `GET` (poll), `DELETE` (cancel) |
   | `/{version}/$export-file/{job}/{rtype}` | `GET` (NDJSON output) |
+  | `/{version}/CodeSystem/$lookup` | `GET` (SNOMED CT®, `SV2.20`) |
+  | `/{version}/CodeSystem/$subsumes` | `GET` (SNOMED CT, `SV2.20`) |
+  | `/{version}/ValueSet/$expand` | `GET` (SNOMED CT, `SV2.20`) |
 
 - **SV2.2** A request naming a version this process has not mounted MUST say
   **which versions are mounted**. "Not found" for an unmounted version is
@@ -53,12 +56,41 @@
   precondition turns an optimistic-concurrency check into an unconditional
   write, which is the failure the header exists to prevent.
 
+- **SV2.5a** *(added 2026-12-03)* `If-Match` MUST be honoured on
+  instance-level `DELETE` too, read exactly as `SV2.5` reads it on `PUT`. The
+  version MUST be checked by the store in the transaction that deletes
+  (`delete_expected_audited`), never by a read before the delete. A mismatch is
+  `412`; nothing is deleted and no history row is written. A match is `204`.
+  Without the header, delete stays unconditional and idempotent.
+
+  With the header, an id that is not currently live is the store's decision
+  (`H5.4c`), and the two mounted backends differ in one case:
+
+  | State of the id | `If-Match` | SQLite | PostgreSQL |
+  | --- | --- | --- | --- |
+  | deleted | `W/"0"` | `412` | `204` |
+  | deleted | any other version | `412` | `412` |
+  | never existed | `W/"0"` | `204` | `204` |
+  | never existed | any other version | `412` | `412` |
+
+  A client retrying a guarded delete whose response was lost therefore sees
+  `412`, not `204`.
+
+- **SV2.5b** *(added 2026-12-03)* A write that cannot check `If-Match` MUST
+  refuse a request carrying it, with `400` `not-supported`, and change
+  nothing: create and conditional create (`POST /{version}/{rtype}`) and
+  conditional delete (`SV2.19`). Ignoring it is the failure `SV2.5` names.
+
 ## Errors
 
 - **SV2.6** An error response MUST carry an `OperationOutcome`.
 
 - **SV2.7** An `OperationOutcome` MUST NOT echo a submitted value, and MUST NOT
   disclose stored data or internal structure. It describes **the request**.
+  It MAY name a parameter, header or element, including one the server does not
+  support (`SV2.13`), but MUST NOT repeat what was supplied as a value: not an
+  id, a version, a header's text or an element's content (**F-138**,
+  2026-12-05). A version number the server itself assigned MAY be given.
 
   Restates `A7.11`, retired with §7 and registered in `C0.16`. The store follows
   the same rule for its `Unsupported` error, and the reason is identical: an
@@ -79,6 +111,9 @@
   - Declaring more than is served makes a client attempt what will fail.
   - Declaring less makes a conformance-driven client never attempt what would
     have worked.
+
+  The statement MUST also be a valid CapabilityStatement of the release it is
+  served under (audit **F-126**).
 
   The second is what happened: this crate advertised `read`, `vread` and
   `search-type` while the router had carried `POST`, `PUT` and `DELETE` since it
@@ -105,6 +140,23 @@
 - **SV2.13** A search parameter the store does not support MUST be refused,
   naming the parameter, rather than silently ignored. A filter that is dropped
   returns **more** results than asked for, and the caller cannot tell.
+
+- **SV2.12a** *(added 2026-12-03)* A searchset Bundle MUST carry a `self`
+  link, and MUST carry a `next` link exactly when further matches exist beyond
+  the page, whether or not `_total` was asked for. The last page has none.
+
+  - Both are **relative to the service base** (`Patient?…`, resolved under
+    `/{version}/`). This server cannot know the scheme, host or path prefix a
+    TLS-terminating proxy publishes, and a client MUST NOT send its credential
+    to a different origin.
+  - They carry the parameters received, in order, repeated ones and
+    `_include`/`_revinclude`/`_count`/`_total` included, percent-encoded.
+    `next` differs only in `_offset`, which advances by the page size
+    (`_count`, or the default of 50). `_sort` is not served (`SV2.13`).
+  - Paging is by offset and each page is a separate read: writes between two
+    requests can repeat or skip a match.
+  - Only type-level search is paged; history has no continuation link
+    (`SV2.17`).
 
 ## Conditional create
 
@@ -156,8 +208,33 @@
   scan may or may not appear; file URLs are host-relative, resolved against
   whatever the fronting proxy serves.
 
+  Omitting `_type` selects all served resource types. When supplied, each
+  comma-separated entry must name a served type. An empty entry returns
+  `400` before a job starts. The manifest's `request` preserves the kick-off
+  path and query string, including the supplied filters.
+
   *Served since 2026-08-09; until then this requirement recorded the gap —
   the last of **F-58**'s feature gaps.*
+
+- **SV2.15a** *(added 2026-12-03)* Cancel and expiry MUST revoke access to a
+  job's status and files at once, and MUST NOT forget the job's directory until
+  it is deleted or found already absent. A failed deletion, including that of a
+  failed export's partial files, MUST be logged as a failure and retried by
+  later sweeps; success MUST NOT be logged for it. Cancel answers `202` either
+  way. The record is held in memory: after a restart, the boot-time removal of
+  orphaned job directories takes over, and a boot that cannot remove one fails.
+
+- **SV2.15b** *(added 2026-12-05, audit **F-141**)* An output file MUST be
+  streamed from disk, not read into memory, with its `Content-Length`, so that
+  a download cut short is seen to be short. A download already under way when
+  its job is cancelled or expires runs to the end.
+
+- **SV2.15c** *(added 2026-12-05, audit **F-141**)* The number of exports
+  running at once MUST be bounded (`FHIR_LOCO_EXPORT_MAX_JOBS`, default 4; `0`
+  refuses every kick-off; an invalid value stops startup). A kick-off over the
+  limit is `503` with `Retry-After` and an `OperationOutcome`, never queued
+  (`SV4.2`). A cancelled job counts until its worker has stopped. **Not
+  bounded:** completed jobs awaiting expiry, and so the disk they use.
 
 ## Search includes
 
@@ -219,6 +296,9 @@
     and says nothing about older ones. An honest bounded slice beats an
     approximate pager; a real cursor is future work, not an implied
     promise.
+  - Each entry's `response.lastModified`, here and in instance history, is an
+    RFC 3339 instant in UTC, which a client can pass back as `_since`
+    (audit **F-128**).
   - `_since` keeps versions written **at or after** the given instant
     (FHIR's definition). It MUST parse as RFC 3339; anything else is
     refused — a malformed instant silently compared as text would return
@@ -232,11 +312,25 @@
     `history-system` on the REST endpoint (`SV2.9`).
 
   The store half is `fhir-sqlite`'s `history_page`, which merges the
-  per-type history tables newest-first; instance-level `_history` is
-  unchanged (`SV2.4`'s neighbours).
+  per-type history tables newest-first.
 
   *Served since 2026-08-10; until then only instance-level history
   existed (a gap `tasks.md` tracked from F-58's account).*
+
+- **SV2.17a** *(added 2026-12-05, audit **F-139**)* Instance history,
+  `GET /{version}/{type}/{id}/_history`, MUST serve `_count` and `_since` as
+  `SV2.17` defines them and refuse every other parameter by name.
+  `Bundle.total` is the number of versions matching `_since`, whatever
+  `_count` returns. A resource with history but none since the instant answers
+  `200` with an empty Bundle. **Without `_count` every version is returned:**
+  there is no continuation link, so a default limit would hide versions.
+
+- **SV2.21** *(added 2026-12-05, audit **F-140**)* Every resource the server
+  returns from its store MUST carry the stored version in `meta.versionId`,
+  whichever interaction returned it: read and vread, a write's response,
+  search matches and included resources, history entries and each line of an
+  `$export` file. The rest of `meta` is kept. A body and its version MUST come
+  from one store read.
 
 ## Transaction and batch Bundles
 
@@ -307,6 +401,63 @@
   `fhir-postgresql` and `fhir-sqlite` (the two backends this crate can
   mount) with no route to it, the same shape `conditionalCreate`'s gap
   had before `SV2.14`.*
+
+## Terminology operations
+
+- **SV2.20** *(added 2026-11-26)* When a SNOMED CT® release is loaded
+  (`SV1.11`), `CodeSystem/$lookup`, `CodeSystem/$subsumes` and
+  `ValueSet/$expand` MUST be served by `GET` on every mounted version, in
+  exactly this slice — each edge stated rather than implied:
+
+  - **Configuration.** `FHIR_LOCO_SNOMED_RF2` names an extracted RF2
+    release directory, loaded as a Snapshot at boot. Unset, no release is
+    loaded: the three routes answer `404` `not-supported` naming the
+    setting, and the CapabilityStatement does not declare them (`SV2.9`).
+    Set but unloadable, or loading no concepts, MUST stop the boot — the
+    same rule as an unopenable store, since a terminology server answering
+    "unknown code" for everything looks like a working one.
+    `FHIR_LOCO_SNOMED_VERSION` (a version URI,
+    `http://snomed.info/sct/[edition]/version/[YYYYMMDD]`) and
+    `FHIR_LOCO_SNOMED_LANGUAGE_REFSET` (the language refset SCTID used for
+    `display` and designation `use`) are optional. The edition and language
+    refset identifiers must be concept SCTIDs. The version date must be a
+    calendar date written as eight digits. An invalid setting stops startup
+    and the error names the setting.
+  - **Version.** A `version` parameter, or a version-prefixed `$expand`
+    `url`, MUST equal the configured version, or be refused with `404`
+    `not-found`: answering from a different release without saying so is
+    the failure snomed-rust's spec/11 forbids. With no configured version,
+    every requested version is refused, because none can be verified.
+  - **Parameters.** `$lookup`: `system` and `code` (required), `version`,
+    `property` (repeatable). `$subsumes`: `system`, `codeA`, `codeB`
+    (required), `version`. `$expand`: `url` (required, an implicit value
+    set), `filter`, `count`, `offset`, `activeOnly`,
+    `includeDesignations`. Every other parameter — `coding`,
+    `displayLanguage`, `valueSet`, `context`, and anything unknown — is
+    **refused by name** with `400` (`SV2.13`'s principle), as is a
+    required parameter missing or a single-valued one repeated. A
+    malformed value (a code that is not an SCTID, a negative or
+    non-numeric `count`, a boolean other than `true`/`false`) is `400`,
+    never replaced by a default.
+  - **Outcomes.** A code that is not a concept in the release is `404`
+    `not-found`; an unsupported `system`, `property`, value set form or
+    unparseable ECL is `400`; an `offset` past the end of the expansion is
+    `400`. `normalForm`/`normalFormTerse` are refused (`400`): this
+    server computes no classification at boot. Per `SV2.7`, these
+    `OperationOutcome`s name the parameter, never the submitted value.
+  - **Responses.** `$lookup` and `$subsumes` answer a `Parameters`
+    resource; `$expand` answers a `ValueSet` with `expansion.total`,
+    `offset`, `timestamp` and `contains` (each entry carrying
+    `inactive`). Content is `snomed-fhir`'s, translated, not recomputed.
+  - **Trust.** The routes sit behind the same credential gate as every
+    FHIR route (`SV3.1`). They read no stored resource, so they write no
+    disclosure record (`PR12.5` covers stored data); terminology content
+    is not PHI.
+  - **POST** with a `Parameters` body is not served: unbuilt, not
+    rejected.
+  - The CapabilityStatement declares `lookup` and `subsumes` on the
+    `CodeSystem` resource entry and `expand` on `ValueSet` (`SV2.9`),
+    and a test asserts both directions (`SV2.10`).
 
 ---
 

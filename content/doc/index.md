@@ -1,5 +1,7 @@
 # Documentation
 
+Security status: [post-quantum cryptography inventory](post-quantum-cryptography.md).
+
 Learning material for the six **database ports**. The
 [specification](../spec/databases/index.md) decides what must be true; these
 pages explain how it works and how to use it.
@@ -34,6 +36,8 @@ Read in order the first time; each builds on the last.
 
 - **[Choosing an engine](choosing-an-engine.md)** — the six ports compared:
   status, type bindings, what each costs you.
+- **[FHIR® feature support](fhir-feature-support.md)** — which interactions,
+  search features and operations are served, `~` limited, or refused.
 - **[The storage model](storage-model.md)** — the conceptual reference behind
   tutorial 2, for looking things up rather than reading through.
 - **[The trust boundary](trust-boundary.md)** — what these libraries guarantee

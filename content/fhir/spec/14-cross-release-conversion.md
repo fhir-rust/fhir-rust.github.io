@@ -62,6 +62,12 @@ releases and account for every difference**.
   | `RequiredMissing` | the target requires an element the result does not have | kept |
   | `BindingChanged` | the target binds the element to a different value set with `required` strength | kept |
 
+- **R14.7a** An object MUST be converted as a resource only where its element is
+  typed `Resource` (and at the root): `resourceType` is also the name of
+  ordinary elements. A `resourceType` naming a datatype, a backbone or an
+  abstract base MUST be refused as `NotAResource`. *Added 2026-12-05 (audit
+  **F-136**).*
+
 - **R14.8** A conversion MUST NOT invent a value for a `RequiredMissing`
   element. There is no honest default for a missing clinical field, and
   supplying one would produce a document that validates and lies.
@@ -130,8 +136,10 @@ releases and account for every difference**.
    report naming it (R14.7).
 4. `Observation.valueAttachment` (admitted in R3, not in R4) is dropped and
    reported as an unsupported choice variant (R14.7).
-5. A resource type the target lacks yields a null document and a
-   `ResourceRemoved` entry, rather than an empty object (R14.7).
+5. A resource type the target lacks produces a `ResourceRemoved` entry at its
+   source path (R14.7). A removed root yields a null document. A removed
+   nested resource is omitted from its parent field or array. Surviving array
+   entries keep their order, and an array emptied by removal is omitted.
 6. The element table carries `contentReference`, and the generator emits it
    (R14.12).
 7. Strict mode passes a lossless conversion through, refuses one that dropped

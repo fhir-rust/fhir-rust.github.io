@@ -1,5 +1,7 @@
 # fhir-loco
 
+[![CI](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-loco-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-loco-ci.yml)
+
 A FHIR® RESTful API server: Rust, [Loco](https://loco.rs),
 [Axum](https://github.com/tokio-rs/axum), Tokio and Hyper.
 
@@ -35,7 +37,8 @@ that posture: a non-loopback bind refuses to boot unless
 since 2026-08-07, `SV2.15` since 2026-08-09. Set `FHIR_LOCO_ADMIN_BIND`
 for `/health`, `/ready`, and `/metrics` on their own listener;
 `FHIR_LOCO_EXPORT_DIR`/`FHIR_LOCO_EXPORT_TTL_SECS` govern where export
-files live and how long.)
+files live and how long, and `FHIR_LOCO_EXPORT_MAX_JOBS` how many exports run
+at once, default 4.)
 
 ## What belongs where
 
@@ -68,6 +71,34 @@ nothing.
 
 Backends are selected by configuration rather than by Cargo feature, so a
 deployment can change engine without a rebuild.
+
+## Terminology (SNOMED CT®)
+
+Optional, and off unless configured (`SV1.11`, `SV2.20`). Point
+`FHIR_LOCO_SNOMED_RF2` at an extracted RF2 release directory and the server
+loads its Snapshot at boot and serves, by `GET` on every mounted version:
+
+| Route | Operation |
+| --- | --- |
+| `/{version}/CodeSystem/$lookup` | `system`, `code`, `version`, `property` |
+| `/{version}/CodeSystem/$subsumes` | `system`, `codeA`, `codeB`, `version` |
+| `/{version}/ValueSet/$expand` | `url` (an implicit value set: `?fhir_vs`, `isa/`, `refset`, `refset/`, `ecl/`), `filter`, `count`, `offset`, `activeOnly`, `includeDesignations` |
+
+```sh
+export FHIR_LOCO_SNOMED_RF2=/path/to/SnomedCT_InternationalRF2_PRODUCTION_20240101T120000Z
+# Optional: the release's version URI. A requested version must equal it.
+export FHIR_LOCO_SNOMED_VERSION=http://snomed.info/sct/900000000000207008/version/20240101
+# Optional: the language refset used for display (here US English).
+export FHIR_LOCO_SNOMED_LANGUAGE_REFSET=900000000000509007
+```
+
+The semantics are the [`snomed-fhir`](https://crates.io/crates/snomed-fhir)
+crate's; this server translates HTTP to it. A release that will not load, or
+loads no concepts, stops the boot. Any other parameter is refused by name.
+`normalForm` is not served, and neither is `POST` with a `Parameters` body.
+A full International Edition is held in memory, which takes several GB. The
+release is licensed content that whoever deploys the server supplies; none
+ships here.
 
 ## Authentication
 
@@ -135,7 +166,7 @@ expected to hold it.
 | `POST /{version}/{type}` | create (server assigns the id) |
 | `GET /{version}/{type}/{id}` | read |
 | `PUT /{version}/{type}/{id}` | update, honouring `If-Match` |
-| `DELETE /{version}/{type}/{id}` | delete |
+| `DELETE /{version}/{type}/{id}` | delete, honouring `If-Match` (`SV2.5a`) |
 | `GET /{version}/{type}/{id}/_history` | history |
 | `GET /{version}/{type}/{id}/_history/{vid}` | vread |
 | `GET /{version}/{type}/_history` | type-level history (`SV2.17`) |
@@ -145,6 +176,9 @@ Search accepts `_count`, `_offset`, and `_total`; everything else is treated as
 a search parameter. `If-Match` takes a weak ETag (`W/"3"`); a header that is
 present but unparseable is an error rather than being ignored, because a client
 asking for optimistic concurrency and not getting it is worse than one told no.
+For the same reason create and conditional delete, which cannot check it, refuse
+the header (`SV2.5b`). A search that has more matches than the page carries a
+`next` link, relative to the service base (`SV2.12a`).
 
 Reads are recorded in the store's disclosure log — "who looked at this patient"
 is usually the first question an audit asks, and reads are where it is easiest

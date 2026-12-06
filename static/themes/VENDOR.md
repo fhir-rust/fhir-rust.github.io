@@ -2,14 +2,14 @@
 
 These files are copied verbatim from the Lily Design System (MIT licence) by
 `bin/sync-lily-themes.mjs`. Do not edit them here — change them upstream and
-re-run `npm run sync:lily-themes`.
+re-run `pnpm run sync:lily-themes`.
 
 Lily's Svelte components and picker helpers are installed from npm instead of
-vendored (`lily-design-system-svelte-headless`,
-`lily-design-system-svelte-theme-picker`,
-`lily-design-system-svelte-text-size-picker` in package.json) — only the
+vendored (`@lilydesignsystem/svelte-headless`,
+`@lilydesignsystem/svelte-theme-picker`,
+`@lilydesignsystem/svelte-text-size-picker` in package.json) — only the
 theme CSS has no npm package yet.
 
 - Source: <https://github.com/LilyDesignSystem>
-- Commit: `b08972cb59fd4d1f824cb995c078b367d306e7eb`
+- Commit: `642d1fd0730375ccc6af6be7b43c6b7867fc8fcd`
 - Themes: 8 files

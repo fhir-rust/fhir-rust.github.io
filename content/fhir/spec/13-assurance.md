@@ -54,7 +54,9 @@ stated rather than implied.
 - **R13.5** `ReleaseClient` MUST apply a default request timeout, a default
   connect timeout, and a response body size cap. A FHIR® client with no timeout
   (`reqwest::Client::new()`) hangs forever against a stalled server, and an
-  unbounded body lets a hostile or broken peer exhaust memory.
+  unbounded body lets a hostile or broken peer exhaust memory. A client that
+  cannot be built with those defaults MUST NOT be replaced by one without them
+  (**F-135**).
 - **R13.6** Path and query components MUST be percent-encoded. `resource_type`
   and `id` are interpolated into the URL directly today
   (`src/client.rs`), so an id containing `/`, `?`, or `..` changes which
@@ -64,13 +66,29 @@ stated rather than implied.
   via `If-None-Exist`, and `ETag` exposure on reads. A client that cannot send
   `If-Match` cannot participate in the concurrency control every FHIR server
   implements.
+- **R13.7a** A create or update MUST send a `resourceType` equal to the type in
+  the request URL: added when the value written lacks it, as the model's
+  resource structs do, and refused before anything is sent when it differs or
+  the value is not a JSON object. *Added 2026-12-04 (audit **F-127**); tests in
+  `tests/main/client_r5.rs`.*
 - **R13.8** The client MUST offer bounded, opt-in retry with exponential
   backoff and jitter for idempotent interactions only (`GET`, `PUT`, `DELETE`),
-  and MUST NOT retry `POST` without an explicit idempotency strategy.
+  and MUST NOT retry `POST` without an explicit idempotency strategy. Each wait
+  is a random point between half the current backoff and all of it. *Jitter
+  added 2026-12-05 (audit **F-135**).*
 - **R13.9** The client MUST provide paging (`Bundle.link[relation=next]`
   traversal) as a bounded iterator, and MUST provide an authorization hook
   (bearer token supplier) so credentials are not smuggled through a
   hand-built `reqwest::Client`.
+- **R13.9a** Paging MUST NOT carry credentials off the base URL's origin. A
+  `next` link is resolved against the base URL and refused unless its scheme,
+  host and port match it; the refusal names only the origin, never the link's
+  query (R13.10). Path-relative links resolve beneath the service base
+  directory, including when its configured URL omits the trailing slash.
+  `max_pages` bounds the number of requests. A zero limit returns an empty
+  list without sending the initial search. *Added 2026-11-26 to match `fhir-core`'s `same_origin` and
+  `search_all` after an external audit found both gaps; tests in
+  `tests/client_r5.rs`.*
 - **R13.10** The client MUST NOT log or `Debug`-print resource content or
   credentials. `ReleaseClientError::Status` carries a raw body today; it MUST
   be truncated and marked as potentially containing PHI.

@@ -20,6 +20,10 @@
   N racing precondition-guarded updates MUST produce exactly one success and
   N−1 failures; N racing writers to one resource id MUST produce N distinct
   consecutive `version_id`s and a chain that verifies (`H5.4`).
+- **T11.6a** The precondition and conditional races of `T11.6` MUST also be run
+  with each racer on its own store handle (`H5.4a`), wherever a handle holds a
+  lock of its own that could otherwise do the serializing; and a guarded delete
+  racing a guarded update on one version MUST have one winner (`H5.4c`).
 - **T11.7** A redaction test asserts that no log line emitted during a full
   CRUD + search cycle over a resource containing a distinctive marker value ever
   contains that marker (`O10.2`), and that no error surfaced to a caller echoes
@@ -99,6 +103,18 @@
 
   A test whose flakiness is suspected but not yet understood MUST be recorded in
   [`audit.md`](audit.md) rather than retried until green.
+
+- **T11.16** A port MUST exercise its documented backup and restore procedure
+  (O10.6) on a synthetic store. Record the engine version and snapshot point,
+  restore into a fresh destination, and open it with the released map under
+  test. Check the installed map checksum, current resource, an earlier version
+  and its content, a recorded disclosure, and the audit chain. Where the port
+  provides a checkpoint (M3.16c), compare it with the checkpoint retained
+  outside the backup at the snapshot point. A write made
+  after the snapshot MUST be absent from the restored history. For a keyed
+  chain, supply the verification keys separately and check the verification
+  result for the expected signed entries. Record the elapsed restore time and
+  dataset size so an operator can interpret the measurement.
 
 ---
 

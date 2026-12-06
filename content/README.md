@@ -1,5 +1,17 @@
 # fhir-rust
 
+[![fhir](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-ci.yml)
+[![fhir-store](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-store-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-store-ci.yml)
+[![fhir-sqlite](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-sqlite-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-sqlite-ci.yml)
+[![fhir-postgresql](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-postgresql-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-postgresql-ci.yml)
+[![fhir-mysql](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-mysql-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-mysql-ci.yml)
+[![fhir-mariadb](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-mariadb-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-mariadb-ci.yml)
+[![fhir-mssql](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-mssql-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-mssql-ci.yml)
+[![fhir-oracle](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-oracle-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-oracle-ci.yml)
+[![fhir-loco](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-loco-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-loco-ci.yml)
+[![gates](https://github.com/fhir-rust/fhir-rust/actions/workflows/gates.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/gates.yml)
+[![security](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-security.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-security.yml)
+
 A Rust monorepo for the [HL7® FHIR® standard](https://hl7.org/fhir/): the data
 model, six relational database ports, and an HTTP surface over them.
 
@@ -33,7 +45,7 @@ Six ports, one specification, one engine.
 | [`fhir-mysql`](fhir-mysql/) | MySQL 8.4 | **Store** |
 | [`fhir-mariadb`](fhir-mariadb/) | MariaDB 11.4 | **Store** |
 | [`fhir-mssql`](fhir-mssql/) | SQL Server | **Store** — live-verified against `azure-sql-edge`, incl. `upgrade` (**F-65**) |
-| [`fhir-oracle`](fhir-oracle/) | Oracle Database | **Store** — live-verified against `gvenzl/oracle-free` (**F-68**), `upgrade`/backfill included (**F-15**, 2026-08-09); `R4.5` open |
+| [`fhir-oracle`](fhir-oracle/) | Oracle Database | **Store** — live-verified against `gvenzl/oracle-free` (**F-68**), `upgrade`/backfill included (**F-15**, 2026-08-09); snapshot reads verified on Oracle 26ai Free |
 
 Those are conformance levels, defined in
 [`spec/databases/00-conformance.md`](spec/databases/00-conformance.md). They are the honest version:
@@ -49,8 +61,8 @@ requirement, and it is the document to read before choosing one.
 > The per-port `book/` directories were rewritten on 2026-08-03: each names its
 > own engine and attributes every `serve`/endpoint to `fhir-loco`
 > (**F-56**). The [conformance matrix](spec/databases/conformance-matrix.md) is
-> the status document to trust, and [`spec/audit.md`](spec/databases/audit.md)
-> currently lists none open.
+> the status document to trust, and [`spec/databases/audit.md`](spec/databases/audit.md)
+> is the live register of open and closed findings.
 
 ## Also here: the model crate
 
@@ -150,8 +162,8 @@ SQLite needs no server, so it is the shortest path to a working store:
 
 ```toml
 [dependencies]
-fhir-sqlite-map   = "0.6.1"
-fhir-sqlite-store = "0.6.1"   # add `features = ["r3", "r4"]` for other versions
+fhir-sqlite-map   = "0.6"
+fhir-sqlite-store = "0.6"   # add `features = ["r3", "r4"]` for other versions
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 serde_json = "1"
 ```
@@ -211,10 +223,10 @@ Full walkthroughs: [`doc/`](doc/index.md).
 
 | If you want | Use |
 | --- | --- |
-| Production today, with the full test suite behind it | `fhir-postgresql` |
+| Production today, with the full test suite behind it | `fhir-postgresql` — but read [F-108–F-111](spec/databases/audit.md#f-108-to-f-111) first: the search fixes are not yet live-tested on PostgreSQL, and no port enforces minimum cardinality at write |
 | Embedded, no server, a single file | `fhir-sqlite` |
 | An existing MySQL or MariaDB estate | `fhir-mysql`, `fhir-mariadb` |
-| SQL Server or Oracle | supported, Store level — `fhir-mssql`, `fhir-oracle`; see the [matrix](spec/databases/conformance-matrix.md) for remaining gaps (no `conditional_create_audited`/`put_audited`/`transact_audited` on mssql; no working `R4.5` mechanism and no `search_page` concurrency coverage on Oracle) |
+| SQL Server or Oracle | supported, Store level — `fhir-mssql`, `fhir-oracle`; see the [matrix](spec/databases/conformance-matrix.md) for remaining gaps (no `conditional_create_audited`/`put_audited`/`transact_audited` on mssql; Oracle racing writers and `search_page` concurrency remain unverified) |
 
 [`doc/choosing-an-engine.md`](doc/choosing-an-engine.md) has the long version,
 including what each engine costs you in its type bindings.
@@ -289,7 +301,7 @@ against this repository's paths.
 | [GOVERNANCE.md](GOVERNANCE.md) | how decisions get made, what binds them, and how to disagree |
 | [AI_STATEMENT.md](AI_STATEMENT.md) | how AI tooling is used here, and the failure mode it has already caused |
 | [CITATION.cff](CITATION.cff) | how to cite this work |
-| [LICENSE.md](LICENSE.md) | the five-way licence choice, with SPDX |
+| [LICENSE.md](LICENSE.md) | the seven-way licence choice, with SPDX |
 | [help/outreach/index.md](help/outreach/index.md) | who this is for, what may be claimed about it, and what is missing |
 
 ## Specification-driven
@@ -313,7 +325,7 @@ prefix collision between them.
 
 ## License
 
-`MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only` — declared
+`MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0` — declared
 identically by all 34 crates in the repository, across all four families. `OR`
 means you choose; no obligation from one option carries into another.
 

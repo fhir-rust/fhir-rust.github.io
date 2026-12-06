@@ -38,6 +38,13 @@ Composite and special parameters may be deferred; the generated documentation
 records support per parameter (`P6.1`). For R5, 94.8% of parameters compile —
 measured on `fhir-postgresql`.
 
+A comma separates alternatives (`name=smith,jones`). To search for a value
+that contains a comma, escape it: `family:exact=Smith\, Jr` (`P6.2b`).
+
+No date prefix matches a resource that has no value for the parameter. In a
+Period with one boundary, the missing side is open-ended (`P6.2a`). Token,
+reference, `uri` and `:exact` matching is case- and accent-exact (`P6.2c`).
+
 ## String search
 
 Default is **case- and accent-insensitive prefix match**:
@@ -138,6 +145,8 @@ Indexed on `(ref_type, ref_id)`.
 Paging is by **opaque cursor** rather than offset, via `search_page` (`P6.3`).
 Offset paging is available and is the wrong default for large result sets, for
 the usual reason.
+
+A cursor follows id order only (`P6.3a`): no sort or `_id` ascending takes ids after it, `_id` descending ids before it, and any other sort with a cursor is refused as unsupported, so page that sort by `offset`.
 
 ## Bounded cost is a requirement, not a nicety
 

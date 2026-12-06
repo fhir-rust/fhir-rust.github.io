@@ -58,6 +58,7 @@ pub struct Observation {
 - **R11.2** The field MUST be `Option<Enum>` with `#[serde(flatten)]` — always
   `Option`, even where the specification makes the element mandatory, because a
   choice enum has no default and every struct must derive one (spec 06, R6.1).
+  Where it is mandatory, `Validate` reports its absence (R7.12).
 - **R11.3** Primitive variants MUST use that release's
   `choice::Primitive<T> { value: T, extension: Option<Element> }` to carry the
   paired `_value<Type>` extension. Complex variants hold `Box<T>`; boxing keeps
@@ -103,7 +104,9 @@ accepted.
 ## Acceptance criteria
 
 1. Complex and primitive variants round-trip (`valueQuantity`,
-   `valueCodeableConcept`, `valueString`, `valueBoolean`).
+   `valueCodeableConcept`, `valueString`, `valueBoolean`). With the `xml`
+   feature, the element name selects the type used to read a primitive value
+   or the children of a complex datatype.
 2. The paired `_value<Type>` extension round-trips with its value.
 3. The enum flattens onto the parent object rather than nesting.
 4. An absent choice deserializes to `None`, and a set choice serializes to

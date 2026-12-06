@@ -9,9 +9,65 @@
   `:contains` modifiers supported). Token search matches `system|code`
   semantics. Date search implements FHIR® range/prefix semantics (eq, ne, lt, gt,
   ge, le, sa, eb) against the `_sort` columns with precision-aware ranges.
+- **P6.2a** No date prefix, `ne` included, matches a resource that has no
+  value for the parameter. In a Period that has one boundary, an absent
+  `start` is the indefinite past and an absent `end` the indefinite future.
+  A boundary written with partial precision (`2018-02`) covers all of it.
+- **P6.2b** A comma separates OR alternatives; `\,` is a literal comma and
+  `\\` a literal backslash. Every port splits with
+  `fhir_store::search::split_or`.
+- **P6.2g** `\|`, `\$`, `\,` and `\\` stand for the second character in every
+  value, and an escaped `|` does not separate `system|code` or the parts of a
+  quantity. A value MUST be split while still escaped, and each part unescaped
+  afterwards, so that `\\|` is a backslash followed by a separator. Every port
+  uses `fhir_store::search` (`split_or_escaped`, `split_pipes`, `unescape`).
+  *Added 2026-12-05 (audit **F-150**).*
+- **P6.2h** What a date search matches MUST NOT depend on a session or server
+  time-zone setting. A value written without an offset is UTC, as a stored one
+  is. Nor may the order of a history page or what its `since` names; a `since`
+  without an offset MUST be refused. *Added 2026-12-05 (audits **F-153**,
+  **F-154**).*
+- **P6.2i** A point value written with year, month or day precision covers that
+  whole span, not only its first instant. `eq` matches when the span lies inside
+  the searched range, so `birthdate=2018-06` misses a stored `2018` and
+  `birthdate=2018-01-01` no longer matches it. `gt`, `ge` and `eb` use the end
+  of the stored span, as they do for a Period end. A value with a time is a
+  point at its own precision. *Added 2026-12-06 (audit **F-119**).*
+- **P6.2c** Token, `:exact`, `uri` and reference matching is exact: case,
+  accents and composition distinguish values, whatever the engine's collation
+  does by default. `Patient/A` never matches `Patient/a`.
+- **P6.2d** `_sort` on a number or quantity orders numerically.
+- **P6.2e** A `dateTime` or `instant` search value stands for one unit of the
+  precision it is written to, and its range is half-open: a minute, a second, or
+  10⁻ⁿ seconds for n fraction digits (`…00.123Z` is
+  `[…00.123000, …00.124000)`), carrying into the next second, day or year.
+  Storage resolves microseconds, so six or more digits stand for one
+  microsecond; the digits past the sixth are dropped, except where the engine
+  itself reads the value (PostgreSQL), which rounds them as it rounded the
+  stored value. Where the end would fall after year 9999, it is the last
+  microsecond of 9999, excluded. Every port takes the unit from
+  `fhir_store::search` (`date_bounds_utc`, `date_step_micros`).
+- **P6.2f** A quantity query's `system` or `code` that has no column to be
+  tested against MUST NOT be dropped. A `Money` element has no `system`
+  column and its code is an ISO 4217 currency, so the system
+  `urn:iso:std:iso:4217` is implied there; any other system matches nothing
+  (**F-133**).
 - **P6.3** Result parameters: `_count` (default 50, max 1000), paging via opaque
   cursor, `_sort` on searchable params, `_id`, `_lastUpdated`,
   `_total=accurate|estimate`, `_include`/`_revinclude` (single hop).
+- **P6.3a** The store's page cursor (`after_id`) is a logical id, so it MUST be
+  accepted only where the results are ordered by id: with no sort or `_id`
+  ascending it selects ids after the cursor, with `_id` descending ids before
+  it. A cursor with any other sort, including `_id` followed by further keys,
+  MUST be refused as unsupported, naming the reason; such a sort is paged by
+  offset. The cursor comparison MUST use the collation the `ORDER BY` uses.
+  The cursor never narrows `_total`.
+- **P6.3b** *(added 2026-12-05, audit **F-147**)* A search within the engine's
+  limit on bound values MUST run, however its values are distributed among
+  parameters, and one beyond it MUST be refused as unsupported, naming the
+  limit. The limits applied are 32,766 on SQLite, 65,535 on PostgreSQL, MySQL,
+  MariaDB and Oracle, and 2,098 on SQL Server (`M14.42`); each counts the
+  values for paging where those are bound.
 - **P6.4** The generator MUST emit indexes for: every base-table search column,
   every child-table foreign key + `ords`, reference `(ref_type, ref_id)` pairs,
   and token `(system, code)` pairs.
