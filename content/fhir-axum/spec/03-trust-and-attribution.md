@@ -75,7 +75,7 @@ terminates a request, so it is the only one that can turn a credential into an
   link, not this listener. A deployment MUST either keep the bind loopback or
   terminate TLS in front of it — and a **non-loopback bind MUST refuse to
   boot** unless the deployment acknowledges, via
-  `FHIR_LOCO_TLS_TERMINATED_UPSTREAM=true`, that TLS terminates upstream.
+  `FHIR_AXUM_TLS_TERMINATED_UPSTREAM=true`, that TLS terminates upstream.
   The refusal names this requirement and both ways out. PHI in the clear
   must be a choice someone made, not a config nobody read; the same shape as
   `O10.7`'s database-side refusal and `SV4.4`'s loopback default.
@@ -88,6 +88,6 @@ terminates a request, so it is the only one that can turn a credential into an
 
 ---
 
-Part of the [fhir-loco specification](index.md).
+Part of the [fhir-axum specification](index.md).
 
 [`Audit`]: ../../fhir-store/

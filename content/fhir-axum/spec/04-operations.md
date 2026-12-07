@@ -2,23 +2,18 @@
 
 ## Configuration
 
-- **SV4.1** **Every environment's configuration MUST parse.** Loco selects
-  configuration by `LOCO_ENV` and does not merge over a default, so an absent or
-  malformed file is a boot failure rather than a fallback.
+- **SV4.1** **Every environment's configuration MUST be usable.** Settings come
+  from environment variables with defaults in code, and there are no
+  configuration files. With nothing set, production MUST start with: port 5150
+  on loopback, a 32 MB body limit, a 30 second request limit, no CORS headers,
+  no compression and JSON logs (`tests/config.rs`). A setting that is set and
+  unreadable MUST stop a production start. A `FHIR_LOCO_*` variable, the name
+  this crate read before 2026-12-06, MUST stop any start and be named: ignoring
+  it would use a default in its place, an empty database among them.
 
-  `config/production.yaml` was an **empty file** until 2026-08-03, so
-  `LOCO_ENV=production` refused to start:
-
-  ```text
-  Error: YAMLFile(Error("missing field `logger`"), "config/production.yaml")
-  ```
-
-  The one environment this service exists to run in was the one it could not run
-  in, and nothing noticed because the test suite runs as `test` and the
-  developer loop as `development` (**F-59**). A test MUST assert that each
-  environment's configuration loads; `tests/config.rs` does.
-
-## Limits
+  *History:* this requirement began as "every environment's configuration MUST
+  parse", when `config/production.yaml` was empty and production refused to
+  start (**F-59**).
 
 - **SV4.2** Resource limits MUST be enforced at the edge, not only at the store:
   a bounded request body, a per-request timeout, a bounded concurrency limit,
@@ -26,7 +21,8 @@
   rather than queueing. Restates `O10.8`.
 
   **Partly unmet.** Production sets a `32mb` body limit and a `30s` timeout.
-  **Loco 1.0.1 exposes neither a concurrency limit nor an in-flight cap**, so
+  **Neither is configured:** `axa` caps open connections (`MAX_CONNECTIONS`,
+  10,000), which makes more wait and sheds nothing, so
   those two are not configured — a framework limit, not an oversight, and it is
   recorded here rather than assumed covered. Running `$export` jobs are the
   one exception, bounded by this crate (`SV2.15c`).
@@ -37,7 +33,7 @@
   running total, so p99 is answerable. Restates `O10.9`.
 
   **Met** (served since 2026-08-07; until then there was one listener and no
-  `/metrics` at all — **F-58**). `FHIR_LOCO_ADMIN_BIND` names the admin
+  `/metrics` at all — **F-58**). `FHIR_AXUM_ADMIN_BIND` names the admin
   socket; unset, no second listener exists, which is the same
   deliberate-exposure posture as `SV4.4`. It serves `/health` (liveness),
   `/ready` (readiness — a mounted store; the two are separate endpoints
@@ -90,7 +86,7 @@
 
 ---
 
-Part of the [fhir-loco specification](index.md).
+Part of the [fhir-axum specification](index.md).
 
 ## Trademarks
 
