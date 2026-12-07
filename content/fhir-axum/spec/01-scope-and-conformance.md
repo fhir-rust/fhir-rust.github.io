@@ -2,7 +2,7 @@
 
 ## What this crate is
 
-- **SV1.1** `fhir-loco` is a **FHIR® RESTful API server** over one of the
+- **SV1.1** `fhir-axum` is a **FHIR® RESTful API server** over one of the
   database ports. It translates HTTP to store calls and store outcomes to HTTP.
   It MUST NOT implement storage semantics of its own.
 
@@ -83,8 +83,8 @@
   reader cites and therefore where the truth has to live.
 
 - **SV1.10** *(added 2026-08-10, with the second backend)* The storage
-  backend is selected by **configuration at boot** — `FHIR_LOCO_BACKEND`,
-  `sqlite` (default) or `postgresql` (with `FHIR_LOCO_PG_DSN`; TLS policy
+  backend is selected by **configuration at boot** — `FHIR_AXUM_BACKEND`,
+  `sqlite` (default) or `postgresql` (with `FHIR_AXUM_PG_DSN`; TLS policy
   from `PGSSLMODE`, the store's own `O10.7` mechanism) — never by Cargo
   feature, so a deployment changes engine without a rebuild. One backend
   per process; every mounted FHIR version is served by that backend. The
@@ -96,7 +96,7 @@
 
 ---
 
-Part of the [fhir-loco specification](index.md).
+Part of the [fhir-axum specification](index.md).
 
 ## Trademarks
 

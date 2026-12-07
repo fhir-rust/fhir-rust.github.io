@@ -1,8 +1,8 @@
-# fhir-loco
+# fhir-axum
 
-[![CI](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-loco-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-loco-ci.yml)
+[![CI](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-axum-ci.yml/badge.svg?branch=main)](https://github.com/fhir-rust/fhir-rust/actions/workflows/fhir-axum-ci.yml)
 
-A FHIR® RESTful API server: Rust, [Loco](https://loco.rs),
+A FHIR® RESTful API server: Rust, [Axa](https://crates.io/crates/axa),
 [Axum](https://github.com/tokio-rs/axum), Tokio and Hyper.
 
 The HTTP half of this repository's FHIR persistence. The engine-agnostic
@@ -26,18 +26,18 @@ there — `410` versus `404` is `SV2.4`, `If-Match` is `SV2.5`, the
 CapabilityStatement is `SV2.8`–`SV2.11`, PASETO is `SV3.2`–`SV3.6`.
 
 What this crate does **not** do is recorded at its own id rather than in a list
-that drifts: no concurrency limit (`SV4.2`, a Loco 1.0.1 framework limit),
+that drifts: no in-flight request limit that sheds load (`SV4.2`),
 and within `$export` no `_since` and no compartment exports — the served
 slice's edges are stated in `SV2.15` itself. The listener
 speaks plain HTTP behind a TLS-terminating proxy, and `SV3.11` enforces
 that posture: a non-loopback bind refuses to boot unless
-`FHIR_LOCO_TLS_TERMINATED_UPSTREAM=true` acknowledges the proxy.
+`FHIR_AXUM_TLS_TERMINATED_UPSTREAM=true` acknowledges the proxy.
 (Conditional create, the admin plane, and system-level async Bulk Data
 `$export` — all formerly on this list — are served: `SV2.14` and `SV4.3`
-since 2026-08-07, `SV2.15` since 2026-08-09. Set `FHIR_LOCO_ADMIN_BIND`
+since 2026-08-07, `SV2.15` since 2026-08-09. Set `FHIR_AXUM_ADMIN_BIND`
 for `/health`, `/ready`, and `/metrics` on their own listener;
-`FHIR_LOCO_EXPORT_DIR`/`FHIR_LOCO_EXPORT_TTL_SECS` govern where export
-files live and how long, and `FHIR_LOCO_EXPORT_MAX_JOBS` how many exports run
+`FHIR_AXUM_EXPORT_DIR`/`FHIR_AXUM_EXPORT_TTL_SECS` govern where export
+files live and how long, and `FHIR_AXUM_EXPORT_MAX_JOBS` how many exports run
 at once, default 4.)
 
 ## What belongs where
@@ -58,9 +58,9 @@ The library owns schema installation, so a database is prepared with the
 storage crate and served from here:
 
 ```sh
-export FHIR_LOCO_DB=/path/to/fhir.sqlite
-export FHIR_LOCO_ASSETS=../fhir-sqlite/crates/fhir-sqlite-map/assets
-cargo run --bin fhir_loco-cli -- start
+export FHIR_AXUM_DB=/path/to/fhir.sqlite
+export FHIR_AXUM_ASSETS=../fhir-sqlite/crates/fhir-sqlite-map/assets
+cargo run --bin fhir_axum-cli -- start
 ```
 
 Both variables have defaults (`fhir.sqlite` and `assets`). A FHIR version is
@@ -75,7 +75,7 @@ deployment can change engine without a rebuild.
 ## Terminology (SNOMED CT®)
 
 Optional, and off unless configured (`SV1.11`, `SV2.20`). Point
-`FHIR_LOCO_SNOMED_RF2` at an extracted RF2 release directory and the server
+`FHIR_AXUM_SNOMED_RF2` at an extracted RF2 release directory and the server
 loads its Snapshot at boot and serves, by `GET` on every mounted version:
 
 | Route | Operation |
@@ -85,11 +85,11 @@ loads its Snapshot at boot and serves, by `GET` on every mounted version:
 | `/{version}/ValueSet/$expand` | `url` (an implicit value set: `?fhir_vs`, `isa/`, `refset`, `refset/`, `ecl/`), `filter`, `count`, `offset`, `activeOnly`, `includeDesignations` |
 
 ```sh
-export FHIR_LOCO_SNOMED_RF2=/path/to/SnomedCT_InternationalRF2_PRODUCTION_20240101T120000Z
+export FHIR_AXUM_SNOMED_RF2=/path/to/SnomedCT_InternationalRF2_PRODUCTION_20240101T120000Z
 # Optional: the release's version URI. A requested version must equal it.
-export FHIR_LOCO_SNOMED_VERSION=http://snomed.info/sct/900000000000207008/version/20240101
+export FHIR_AXUM_SNOMED_VERSION=http://snomed.info/sct/900000000000207008/version/20240101
 # Optional: the language refset used for display (here US English).
-export FHIR_LOCO_SNOMED_LANGUAGE_REFSET=900000000000509007
+export FHIR_AXUM_SNOMED_LANGUAGE_REFSET=900000000000509007
 ```
 
 The semantics are the [`snomed-fhir`](https://crates.io/crates/snomed-fhir)
@@ -106,7 +106,7 @@ ships here.
 
 ```sh
 # 32-byte Ed25519 public key, hex. The issuer signs; this service only verifies.
-export FHIR_LOCO_PASETO_PUBLIC_KEY=<64 hex chars>
+export FHIR_AXUM_PASETO_PUBLIC_KEY=<64 hex chars>
 ```
 
 The process **refuses to boot** without it — absent, empty, non-hex, or the
@@ -117,7 +117,7 @@ handler runs. The `sub` claim becomes the audit actor, recorded as
 
 ### There is no header fallback
 
-An earlier revision accepted `x-fhir-loco-principal` when no key was
+An earlier revision accepted `x-fhir-axum-principal` when no key was
 configured. It is gone, for two reasons.
 
 Two modes meant the unsafe one was the default: a deployment that forgot the
@@ -208,8 +208,8 @@ capability already existed and only the route was missing.) Not
 implemented: transaction and batch Bundles — the store refuses those
 explicitly rather than pretending.
 
-`FHIR_LOCO_BACKEND=postgresql` (with `FHIR_LOCO_PG_DSN` and the postgres
-relmap assets in `FHIR_LOCO_ASSETS`) mounts `fhir-postgresql` instead —
+`FHIR_AXUM_BACKEND=postgresql` (with `FHIR_AXUM_PG_DSN` and the postgres
+relmap assets in `FHIR_AXUM_ASSETS`) mounts `fhir-postgresql` instead —
 same HTTP surface, verified end to end by `tests/pg_backend.rs` against a
 live server (`SV1.10`). The other four ports are not wired: none carries
 the audited-write surface this crate calls. (Until 2026-08-10 this
@@ -233,18 +233,23 @@ understands those rather than that the code does.
 The suite needs `fhir-sqlite` checked out beside this repository, since it reads
 the relmap assets from there.
 
-## A note on Loco's hooks
+## Settings and startup
 
-Store initialisation lives in `Hooks::before_run`, not `Hooks::boot`. `boot` is
-not on the path the `start` command takes, so initialising there leaves every
-request answering 503 while `/_health` stays green — a load balancer sees a
-healthy instance serving nothing. If you add startup work, put it in
-`before_run` and verify that it actually runs.
+This crate was `fhir-loco`, built on Loco, until 2026-12-06. It is now plain
+Axum with [`axa`](https://crates.io/crates/axa). `src/app.rs` reads in the
+order things happen: settings, startup checks (`prepare`), router, serve.
 
-## Getting help with Loco
+There are no configuration files. `APP_ENV` names the environment, and a release
+build without it is production. `fhir_axum-cli check` prints the settings a
+start would use. Defaults that matter: port 5150, loopback (`BINDING` changes
+it), a 32 MB body limit, a 30 second request limit, no CORS, no compression.
 
-[A quick tour](https://loco.rs/docs/getting-started/tour/) or
-[the complete guide](https://loco.rs/docs/getting-started/guide/).
+Health is on the admin listener only (`FHIR_AXUM_ADMIN_BIND`), so `axa`'s
+`health` command and `/_health/*` routes are not used.
+
+Moving from `fhir-loco`: rename every `FHIR_LOCO_*` variable to `FHIR_AXUM_*`
+(the server refuses to start while an old one is set), replace `LOCO_ENV` with
+`APP_ENV`, and see [CHANGELOG.md](CHANGELOG.md).
 
 ## Trademarks
 

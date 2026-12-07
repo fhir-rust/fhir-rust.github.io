@@ -1,10 +1,10 @@
-# fhir-loco specification
+# fhir-axum specification
 
 Normative requirements for the **HTTP surface**: a FHIR® RESTful API over one of
-the database ports, built on Loco.rs, Axum, Tokio and Hyper.
+the database ports, built on Axum, Axa, Tokio and Hyper.
 
 This is the fourth family's specification, and it is new — created 2026-08-03,
-after the owner settled where it belongs. Until then `fhir-loco` was governed by
+after the owner settled where it belongs. Until then `fhir-axum` was governed by
 nothing, while §7, §8, §10 and §12 of the database specification described it
 from another family's document. See [`audit.md`](../../spec/databases/audit.md)
 **F-04** and **F-58**.
@@ -37,7 +37,7 @@ citation. `SV` is the avoidance of a repeat, not a preference.
 
 ## What this specification adopts, and from where
 
-`fhir-loco` did not appear in a vacuum. Two bodies of requirement already
+`fhir-axum` did not appear in a vacuum. Two bodies of requirement already
 described it, in a specification that governs something else:
 
 - **§7 (REST API) and §8 (CLI)** of the database specification, **retired** as
@@ -60,9 +60,9 @@ stated at the point of use.
 
 ## Precedence
 
-1. This specification is normative for `fhir-loco`.
+1. This specification is normative for `fhir-axum`.
 2. The [database specification](../../spec/databases/index.md) is normative for
-   the **store** this crate calls. `fhir-loco` MUST NOT restate a storage
+   the **store** this crate calls. `fhir-axum` MUST NOT restate a storage
    guarantee as its own: if history is append-only, that is `M3.17` and the
    store's, and this crate's obligation is only to not misrepresent it.
 3. Where the two disagree about an externally visible behaviour, the database
@@ -71,7 +71,7 @@ stated at the point of use.
 
 ## Status
 
-**This specification describes what `fhir-loco` MUST do. It is not a claim that
+**This specification describes what `fhir-axum` MUST do. It is not a claim that
 it does.** Several requirements below are currently unmet, and each says so at
 its own id rather than in a summary that can drift out of date.
 

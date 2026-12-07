@@ -194,7 +194,7 @@
   URL cancels the job and removes its files; each output is
   `application/fhir+ndjson`, its line count MUST equal the manifest's count,
   and **every fetch is disclosure-logged** — an export is the largest
-  disclosure this server can make. Jobs expire (`FHIR_LOCO_EXPORT_TTL_SECS`,
+  disclosure this server can make. Jobs expire (`FHIR_AXUM_EXPORT_TTL_SECS`,
   default one hour) and their files go with them: exported PHI on disk has a
   lifetime. The CapabilityStatement declares the operation (`SV2.9`).
 
@@ -230,7 +230,7 @@
   its job is cancelled or expires runs to the end.
 
 - **SV2.15c** *(added 2026-12-05, audit **F-141**)* The number of exports
-  running at once MUST be bounded (`FHIR_LOCO_EXPORT_MAX_JOBS`, default 4; `0`
+  running at once MUST be bounded (`FHIR_AXUM_EXPORT_MAX_JOBS`, default 4; `0`
   refuses every kick-off; an invalid value stops startup). A kick-off over the
   limit is `503` with `Retry-After` and an `OperationOutcome`, never queued
   (`SV4.2`). A cancelled job counts until its worker has stopped. **Not
@@ -409,16 +409,16 @@
   `ValueSet/$expand` MUST be served by `GET` on every mounted version, in
   exactly this slice — each edge stated rather than implied:
 
-  - **Configuration.** `FHIR_LOCO_SNOMED_RF2` names an extracted RF2
+  - **Configuration.** `FHIR_AXUM_SNOMED_RF2` names an extracted RF2
     release directory, loaded as a Snapshot at boot. Unset, no release is
     loaded: the three routes answer `404` `not-supported` naming the
     setting, and the CapabilityStatement does not declare them (`SV2.9`).
     Set but unloadable, or loading no concepts, MUST stop the boot — the
     same rule as an unopenable store, since a terminology server answering
     "unknown code" for everything looks like a working one.
-    `FHIR_LOCO_SNOMED_VERSION` (a version URI,
+    `FHIR_AXUM_SNOMED_VERSION` (a version URI,
     `http://snomed.info/sct/[edition]/version/[YYYYMMDD]`) and
-    `FHIR_LOCO_SNOMED_LANGUAGE_REFSET` (the language refset SCTID used for
+    `FHIR_AXUM_SNOMED_LANGUAGE_REFSET` (the language refset SCTID used for
     `display` and designation `use`) are optional. The edition and language
     refset identifiers must be concept SCTIDs. The version date must be a
     calendar date written as eight digits. An invalid setting stops startup
@@ -459,9 +459,16 @@
     `CodeSystem` resource entry and `expand` on `ValueSet` (`SV2.9`),
     and a test asserts both directions (`SV2.10`).
 
+- **SV2.22** *(added 2026-12-06)* A `GET` or `HEAD` whose `If-None-Match` holds
+  the `ETag` of the answer MUST be `304 Not Modified` with no body. The header
+  MUST NOT change the outcome of any other method: a write is never answered
+  `304`. The disclosure record (`PR12.5`) is written all the same, since the
+  server read the resource for the caller.
+
+
 ---
 
-Part of the [fhir-loco specification](index.md).
+Part of the [fhir-axum specification](index.md).
 
 ## Trademarks
 
