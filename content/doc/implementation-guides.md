@@ -15,8 +15,8 @@ workflow below is executed end to end by `implementation_guides` in
 
 ## 1. Store and search a `Patient`
 
-Install the bundled R5 relational schema (idempotent for the same checksum,
-`G2.5`), write a resource, read it back losslessly (`db:R4.2`, `M3.6`), and
+Install the bundled R5 relational schema (idempotent for the same checksum
+from `fhir-sqlite-store` 0.6.12, `G2.5`, **F-166**), write a resource, read it back losslessly (`db:R4.2`, `M3.6`), and
 query by folded prefix, exact text (`:exact`), and `system|code` token (`P6.2`,
 `P6.6`, `L1`–`L15`).
 
@@ -183,6 +183,10 @@ let _ = std::fs::remove_dir_all(&dir);
   unvacuumed SQLite free pages are outside its reach (`M3.18`).
 
 ## 4. Running `fhir-axum`
+
+New to the server? [Tutorial 7](tutorial-07-http-server.md) goes from nothing to
+a first request on loopback, including how to mint the token this section
+assumes you have.
 
 `fhir-axum` mounts `fhir-sqlite` (default) or `fhir-postgresql` behind a
 fail-closed PASETO `v4.public` verifier (`SV3.1`–`SV3.6`). Install the relational

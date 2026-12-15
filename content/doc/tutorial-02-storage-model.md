@@ -93,13 +93,13 @@ obvious optimization (`M3.4a`):
   domain is `-32767..=-1 ∪ 1..=32767`; `0` never appears.
 - **The empty path `{}` is valid and common.** Resource-level extensions and
   element ids land there, and it is reconstruction's base-row sentinel.
-- **Depth is unbounded** for recursive types.
+- **Recursive types have no fixed depth in the model.** Four ports limit
+  the encoded path to 255 bytes ([F-177](../spec/databases/audit.md#f-177)).
 
-The database never orders, compares, subscripts, or unnests `ords`. It enforces
-uniqueness as part of the primary key `(rid, ords)` and hands the value back;
-everything else happens in Rust. That is why engines without an array type can
-store it as text (`M3.4b`) — PostgreSQL uses `smallint[]`, everyone else stores
-the literal `{1,2}`.
+The store reconstructs array order in Rust. PostgreSQL uses `smallint[]`,
+SQLite stores the literal `{1,2}` as text, and the other four ports store
+the bytes of that literal (`M3.4b`). For hand-written SQL, see
+[ordering given names](tutorial-03-querying-sql.md#nested-repeating-elements).
 
 ## 3. Primitives keep their lexical form
 
@@ -143,16 +143,28 @@ differ from `'Smith '`, and prefix search needs codepoint ordering to be sound.
 
 ## Choices
 
-`value[x]` becomes one column per allowed type, plus a `CHECK` that at most one
-is populated (`M3.8`):
+`value[x]` becomes one column per allowed primitive type (`M3.8`):
 
 ```
 observation
   value_boolean   value_string   value_integer   …
 ```
 
-Complex alternatives get child tables instead — `observation_value_quantity`.
-For the widest choices this is what trips the 150-column split rule.
+A complex alternative flattens under its own prefix, by the same rule as any
+other non-repeating complex element: `valueQuantity` is the columns
+`value_quantity_value`, `value_quantity_unit`, `value_quantity_system`,
+`value_quantity_code` and `value_quantity_comparator` on `observation`, and
+there is no `observation_value_quantity` table. Only its repeating descendants
+open tables, such as `observation_value_codeable_concept_coding`. For the widest
+choices this is what trips the 150-column split rule.
+
+A write that populates two alternatives is refused before any row is written
+(`valueBoolean: choice element also present as "valueString"`). That check is
+made by the library. `M3.8` also asks for a `CHECK` constraint in the schema,
+and no port generates one (**F-167**), so SQL you write yourself against these
+tables is not held to it.
+
+*Checked against a real `fhir-sqlite` 0.6.12 store, 2026-12-10.*
 
 ## Extensions
 

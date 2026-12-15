@@ -94,7 +94,7 @@
 				},
 				{
 					"title": "fhir-postgresql",
-					"description": "PostgreSQL 18 — Reference level, full store, full test suite.",
+					"description": "PostgreSQL 19 — Reference level, full store, full test suite.",
 					"url": "https://github.com/fhir-rust/fhir-rust/tree/main/fhir-postgresql"
 				},
 				{
@@ -186,6 +186,11 @@
 					"title": "doc/tutorial-06-porting.md",
 					"description": "Porting the core to a new database engine.",
 					"url": "https://fhir-rust.github.io/docs/tutorial-06-porting/"
+				},
+				{
+					"title": "doc/tutorial-07-http-server.md",
+					"description": "Minting a token, starting fhir-axum, the first HTTP request.",
+					"url": "https://fhir-rust.github.io/docs/tutorial-07-http-server/"
 				},
 				{
 					"title": "doc/choosing-an-engine.md",

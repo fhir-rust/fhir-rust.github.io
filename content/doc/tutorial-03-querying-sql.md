@@ -4,7 +4,8 @@ The point of relational storage is that you can use SQL. Not JSON path
 expressions dressed up as SQL — actual columns, actual joins, actual statistics
 for the planner.
 
-Assumes [tutorial 2](tutorial-02-storage-model.md).
+Assumes [tutorial 2](tutorial-02-storage-model.md). The examples use SQLite
+unless marked for PostgreSQL.
 
 ## The shape you are querying
 
@@ -26,9 +27,13 @@ Join on `rid`; filter on `ords` when you want a specific instance.
 -- Everyone born in 1974, using the derived sort column
 SELECT id, birth_date
   FROM patient
- WHERE birth_date_sort >= DATE '1974-01-01'
-   AND birth_date_sort <  DATE '1975-01-01';
+ WHERE birth_date_sort >= '1974-01-01'
+   AND birth_date_sort <  '1975-01-01';
 ```
+
+The bounds are plain string literals on purpose. `DATE '1974-01-01'` is
+standard SQL and a syntax error in SQLite, where the sort column is ISO 8601
+text; an untyped literal is accepted by both.
 
 Note `birth_date_sort`, not `birth_date`. The stored column holds the lexical
 form — possibly `"1974"`, possibly `"1974-12-25"` — and the derived column is
@@ -69,38 +74,40 @@ for every reference column (`P6.4`).
 ## Nested repeating elements
 
 ```sql
--- All given names of every patient's first name, in order
+-- SQLite: all given names of every patient's first name, in order
 SELECT g.rid, g.ords, g.value
   FROM patient_name_given g
  WHERE g.ords LIKE '{1,%'
- ORDER BY g.rid, g.ords;
+ ORDER BY g.rid, CAST(substr(g.ords, 4, length(g.ords) - 4) AS INTEGER);
 ```
 
-Read `{1,2}` as "second given name of the first name". The path is the ordering
-information, which is why array order survives a table where row order does not.
+Read `{1,2}` as "second given name of the first name". SQLite stores this
+path as text, so sorting the whole column would put `{1,10}` before `{1,2}`.
+For the fixed prefix `{1,`, the expression above extracts the digits up to
+the closing brace and sorts them numerically.
 
-## The one idiom that differs per engine
+## Selecting by position on PostgreSQL
 
-PostgreSQL stores `ords` as `smallint[]`, so it supports subscripting:
+PostgreSQL stores `ords` as `smallint[]`, so you can select the first name
+with one subscript and sort the given names with the other (`M14.9`).
 
 ```sql
 -- PostgreSQL only
-SELECT * FROM patient_name_given WHERE ords[1] = 1;
+SELECT rid, ords, value FROM patient_name_given
+ WHERE ords[1] = 1 ORDER BY rid, ords[2];
 ```
 
-Every other port stores the array literal as `TEXT` (`M3.4b`), where the
-equality form works verbatim but the subscript does not. The portable
-equivalent:
+On SQLite, a prefix match on the `TEXT` column selects the same rows
+without ordering them.
 
 ```sql
--- everywhere
+-- SQLite
 SELECT * FROM patient_name_given WHERE ords LIKE '{1,%';
 ```
 
-That is a prefix match on the text image rather than a typed subscript, and it
-is the only place in the whole schema where the difference is visible to a query
-author (`M14.9` in the SQLite annex). If you want your SQL to run on all six
-engines, use the `LIKE` form.
+MySQL, MariaDB and SQL Server store the literal bytes in `VARBINARY(255)`.
+Oracle uses `RAW(255)`. The same ordinal path (`M3.4b`) has different SQL
+types, so check the column type before using a text operator.
 
 ## Case- and accent-insensitive matching
 
@@ -149,9 +156,19 @@ all-digit segments are 0-based array indexes.
 Numeric extension values are in `v_num` (queryable) and `v_text` (lexical):
 
 ```sql
+-- PostgreSQL, where v_num is numeric
 SELECT rid, v_num FROM observation_ext
  WHERE url = '…/some-numeric-ext' AND v_kind = 'n' AND v_num > 100;
+
+-- SQLite, where v_num is TEXT
+SELECT rid, v_num FROM observation_ext
+ WHERE url = '…/some-numeric-ext' AND v_kind = 'n' AND CAST(v_num AS REAL) > 100;
 ```
+
+The cast matters. On SQLite the first form compares text with text, and
+returns a row whose value is `99` because `'99' > '100'`. It does not fail; it
+answers wrongly. `REAL` is a double, so it is for filtering and not for
+reading the value back: display `v_text`.
 
 ## History
 
@@ -207,6 +224,20 @@ Where an engine cannot index a column as bound — SQL Server's `NVARCHAR(MAX)`
 token columns, for instance — the port is required to narrow the type or add an
 indexable derived column rather than silently drop the index and scan
 (`P6.4a`). SQL Server's is an open item.
+
+## What was run
+
+Every statement on this page was run on 2026-12-10 against a
+`fhir-sqlite` 0.6.12 store holding three patients and two observations, except
+the two marked PostgreSQL-only and the `BEGIN ISOLATION LEVEL` block. The
+history `UPDATE` and `DELETE` were refused by the trigger, as stated. Nothing
+here was run on the other five engines for this check.
+
+On 2026-12-15 the SQLite gate ran all 11 SQLite statements against
+tutorial 1's store. It also checked the order of ten given names and
+required the specific history trigger errors for both `UPDATE` and `DELETE`.
+The PostgreSQL subscript query was run separately on a temporary table
+with ten given names and a second name to exclude.
 
 ## Next
 
