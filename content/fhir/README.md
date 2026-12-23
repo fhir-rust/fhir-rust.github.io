@@ -39,7 +39,9 @@ Per release, under `fhir::r5`, `fhir::r4`, `fhir::r3`, `fhir::r2`, and
   that walks every field recursively.
 - **Builders, a prelude, extension helpers, `Bundle` utilities**, and summary
   serialization.
-- Optional **async REST client** (`client`) and **FHIR XML** (`xml`).
+- Optional **async REST client** (`client`) and **FHIR XML** (`xml`). XML keeps a
+  narrative's XHTML as written, without sanitizing it. `try_to_xml` reports a
+  narrative that is not well-formed; `to_xml` writes it as plain text.
 
 And a **code generator** that reads the bundled specification JSON for a release
 and emits that release's Rust model (the unpublished `fhir-codegen` crate in
@@ -52,7 +54,15 @@ message Bundles that pass this crate's validation**, every one labelled as test
 data (`meta.security` `HTEST`). Structurally valid, not clinically plausible.
 
 ```sh
-cargo install fhir-cli
+brew tap fhir-rust/tap && brew install fhir   # macOS or Linux
+winget install fhir                           # Windows, once winget lists it
+cargo install fhir-cli                        # anywhere with Rust
+```
+
+[INSTALL.md](https://github.com/fhir-rust/fhir-rust/blob/main/INSTALL.md#install-the-fhir-command)
+has `apt` and the details.
+
+```sh
 fhir fake Patient                    # one R5 Patient
 fhir fake -r r4 -n 1000 -f ndjson    # a bulk-data style file
 fhir fake --message --focus 2 -s 42  # a reproducible message Bundle
@@ -83,6 +93,10 @@ dependency reaches all of them. None of these is on by default.
 [dependencies]
 fhir = { version = "5.1", features = ["fake", "sqlite"] }
 ```
+
+The `mssql` feature compiles in rustls's `ring` provider, because the SQL
+Server driver requires it. The stores still install `aws-lc-rs`, which has the
+post-quantum key exchange; if you install a provider yourself, yours is used.
 
 The release features apply to the companions too: `features = ["r4", "sqlite"]`
 compiles the R4 map into the store. The database and server features are

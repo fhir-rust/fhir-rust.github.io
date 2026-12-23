@@ -338,6 +338,11 @@ is engine-independent by construction.
   - A counter-signature MAY stand in for an original tag only where that tag
     **cannot be checked** — absent, or naming a key no longer held. A row whose
     own tag *mismatches* MUST remain a finding whatever later vouched for it.
+  - Re-signing MUST count the tag verdicts in the signing transaction, and MUST
+    refuse a tag that is absent, unverifiable, malformed or mismatched. The
+    caller MAY accept absent and unverifiable tags, and only by stating their
+    exact counts; a malformed or mismatched tag can never be accepted. *Added
+    2026-12-23.*
   - Each counter-signature MUST record who ran it, when, and why.
 
 - **M3.16e** A port MUST be able to generate a signing key (`chain-key-new`),
@@ -365,6 +370,10 @@ is engine-independent by construction.
   and the documentation MUST describe the `REVOKE UPDATE, DELETE` grants a
   deployment applies to the application role. Escaping this is then a deliberate
   DBA act, never an application bug.
+
+  The guard MUST also refuse statements that replace or empty rows without
+  firing those triggers (`INSERT OR REPLACE`, `TRUNCATE`), where the engine
+  lets a trigger do so. *Added 2026-12-23.*
 
   Where an engine cannot express the trigger, the port MUST say so in its annex
   and MUST NOT let the grant documentation stand in for the missing control —

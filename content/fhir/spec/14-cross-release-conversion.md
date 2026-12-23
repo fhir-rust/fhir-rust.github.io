@@ -62,6 +62,11 @@ releases and account for every difference**.
   | `RequiredMissing` | the target requires an element the result does not have | kept |
   | `BindingChanged` | the target binds the element to a different value set with `required` strength | kept |
 
+  A backbone element is an object, whether it has the type `BackboneElement` or
+  `Element` or reuses another through `contentReference`, so a primitive that
+  became one is `TypeChanged`. A test checks this for every ordered pair of
+  releases (audit **F-201**).
+
 - **R14.7a** An object MUST be converted as a resource only where its element is
   typed `Resource` (and at the root): `resourceType` is also the name of
   ordinary elements. A `resourceType` naming a datatype, a backbone or an

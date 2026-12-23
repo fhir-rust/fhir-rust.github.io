@@ -75,6 +75,13 @@ stated rather than implied.
   request and `Content-Type` on request bodies): `application/json+fhir` for
   DSTU2 (`1.x`) and `application/fhir+json` for STU3 onward. *Added
   2026-12-08; tests in `tests/main/client_r5.rs` and `fhir-core` unit tests.*
+- **R13.7c** *(added 2026-12-22, audit **F-202**)* A create or update MUST send
+  `Prefer: return=representation`. A server may still answer with no body, and
+  the write has then succeeded: the `…_with_response` methods MUST return it as
+  a `WriteResponse` with the status, `Location` and `ETag` and no resource. The
+  methods that return only the resource have nothing to return, so they give a
+  `Status` error with the 2xx status, whose text says the write succeeded and
+  carries the `Location`. Tests in `tests/main/client_r5.rs`.
 - **R13.8** The client MUST offer bounded, opt-in retry with exponential
   backoff and jitter for idempotent interactions only (`GET`, `PUT`, `DELETE`),
   and MUST NOT retry `POST` without an explicit idempotency strategy. Each wait

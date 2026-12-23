@@ -179,12 +179,18 @@ It stores a patient, reads it back, searches, is refused an invalid date,
 updates, and verifies the history chain, asserting each step
 ([source](fhir-sqlite/crates/fhir-sqlite-store/examples/quickstart.rs)).
 
+For fake FHIR data on the command line, install the `fhir` command with
+`brew tap fhir-rust/tap && brew install fhir` (macOS or Linux) or
+`winget install fhir` (Windows, once winget lists it).
+[INSTALL.md](INSTALL.md#install-the-fhir-command) has the details, `apt` and
+`cargo install`.
+
 SQLite needs no server, so it is the shortest path to a working store:
 
 ```toml
 [dependencies]
-fhir-sqlite-map   = "0.6"
-fhir-sqlite-store = "0.6"   # add `features = ["r3", "r4"]` for other versions
+fhir-sqlite-map   = "0.7"
+fhir-sqlite-store = "0.7"   # add `features = ["r3", "r4"]` for other versions
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 serde_json = "1"
 ```
@@ -244,7 +250,7 @@ Full walkthroughs: [`doc/`](doc/index.md).
 
 | If you want | Use |
 | --- | --- |
-| Production today, with the full test suite behind it | `fhir-postgresql` — but read [F-108–F-111](spec/databases/audit.md#f-108-to-f-111) first: the search fixes are not yet live-tested on PostgreSQL, and no port enforces minimum cardinality at write |
+| Production today, with the full test suite behind it | `fhir-postgresql` — read the open findings in the [audit register](spec/databases/audit.md) first |
 | Embedded, no server, a single file | `fhir-sqlite` |
 | An existing MySQL or MariaDB estate | `fhir-mysql`, `fhir-mariadb` |
 | SQL Server or Oracle | supported, Store level — `fhir-mssql`, `fhir-oracle`; see the [matrix](spec/databases/conformance-matrix.md) for remaining gaps (no `conditional_create_audited`/`put_audited`/`transact_audited` on mssql; Oracle racing writers and `search_page` concurrency remain unverified) |
