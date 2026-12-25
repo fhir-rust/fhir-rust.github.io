@@ -19,6 +19,7 @@ and `fhir-core` 3.4.0.
 Still open: **F-212**, **F-221**, **F-223**.
 **Second audit:** 2026-12-25 (**F-228** to **F-232**; see
 [the dated report](../../docs/audits/2026-12-25.md)), fixed the same day.
+Follow-up testing found **F-233** through **F-235**.
 **Scope:** all six ports at the tree's current state. **Method:** cross-port diff
 of every shared file under a name-substituting normalization; read of every spec,
 README, `Cargo.toml`, CI config, and `col_sql` binding; a repo-wide markdown link
@@ -253,6 +254,9 @@ type-/system-level history, multi-port wiring, is tracked in that crate's
 | [F-148](#f-148) | Medium | `fhir-postgresql` replaced an unreadable `PGPORT`, pool size or statement timeout with the default | **fixed** 2026-12-05 (`M14.18a`) |
 | [F-149](#f-149) | Medium | `fhir-oracle` failed a request at once when no pooled session was idle | **fixed** 2026-12-05 (`M14.19a`) |
 | [F-219](#f-219) | Low | An empty string is lost without an error (Oracle) | **fixed** 2026-12-23 |
+| [F-235](#f-235) | Medium | Oracle intermittently rejects a newly created session pool | **fixed** 2026-12-25 |
+| [F-234](#f-234) | Medium | Two clinical 503 responses omit the retry delay (fhir-axum) | **fixed** 2026-12-25 |
+| [F-233](#f-233) | Medium | A timeout opening a pooled Oracle session appears permanent | **fixed** 2026-12-25 |
 | [F-232](#f-232) | Medium | Five checks could pass without checking (Tests, CI) | **fixed** 2026-12-25 |
 | [F-231](#f-231) | Low | A history page can hold a version from just before the requested instant (PostgreSQL) | **fixed** 2026-12-25 |
 | [F-230](#f-230) | Medium | A conditional create can search one type and create another (all six ports) | **fixed** 2026-12-25 |
@@ -8457,8 +8461,8 @@ The work also found that no port tested the check an upgrade makes before it dro
 old columns: that each resource reads back the same (`O10.4c`). The check worked.
 Each port now has a test that fails without it.
 
-Figures of 2026-12-24 are in [`BENCHMARKS.md`](../../BENCHMARKS.md): `fhir` and
-`fhir-store` reach 99%, the other seven 97 to 98%. Most of what they leave out is of
+Figures are in [`BENCHMARKS.md`](../../BENCHMARKS.md): `fhir` and
+`fhir-store` reached 99% on 2026-12-24, the other seven 97 to 98%. Most of what they leave out is of
 three kinds, for which a test would prove nothing:
 
 - refusals of what cannot happen, such as a count past the range of its type, or a
@@ -8467,7 +8471,14 @@ three kinds, for which a test would prove nothing:
 - the text of log messages, which the tool counts apart from the message. Tests that
   read the server's log cover some that it reports as missed.
 
-Still open: whether 99% stays the target for those seven.
+**Confirmed 2026-12-25: 99% stays the target for those seven.** They now have 97.88 to
+98.67% by the tool's summary, and 98.33 to 99.15% counting a line once any test has run
+it. New tests cover, among others, the refusal to drop a moved column that is not empty
+(`O10.4c`), which no server port tested; two sessions creating one id (Oracle); and
+exports that cannot be written. They found one fault in passing, **F-235**. What is left
+is nearly all of the three kinds above.
+
+Still open: which of the two figures the target applies to.
 
 ## F-213
 
@@ -8818,6 +8829,11 @@ included, against `SV2.17`. The other five ports round up.
 
 - Tests of `fhir-oracle` passed without a database when the user or the password was
   not set, also with `FHIR_ORACLE_REQUIRE_DB` (`T11.12`). The hosted job sets both.
+  The first fix checked credentials in the shared resolver. The upgrade suite
+  still returned early before calling it. It now uses `live::connect` too.
+  On 2026-12-25, `a_required_upgrade_run_fails_without_either_credential`
+  reproduced the false pass before the change and verified that a filtered
+  upgrade run fails for each missing credential afterward.
 - Tests of `fhir-mysql` and `fhir-mariadb` shared a schema that each of them drops, so
   running them at the same time, as `scripts/db.sh test` does, could fail (`T11.15`).
   Each test has its own now.
@@ -8827,6 +8843,72 @@ included, against `SV2.17`. The other five ports round up.
   variable that nothing sets.
 - `ci-changes` did not select `fhir-axum` for a change in the four ports it now
   mounts, and selected everything for an audit report.
+
+## F-233
+
+**A timeout opening a pooled Oracle session appears permanent.** Medium.
+Applies to `fhir-oracle-store` 0.7.6. Found and fixed in source on 2026-12-25.
+
+Two concurrent write tests on Oracle Free returned `StoreError::Db` for
+[`ORA-24459`](https://docs.oracle.com/en/error-help/db/ora-24459/). The pool
+timed out opening a session. The store recognized only the timeout waiting
+for an idle session (`ORA-24457`). The HTTP adapter maps `Db` to 500, so a
+client would miss the 503 and `Retry-After` required by `SV2.4`.
+
+Both timeouts now return `StoreError::Pool`. An invalid pool name
+(`ORA-24416`) remains a separate error. The 20-second limit (`M14.19a`)
+and the number of write attempts are unchanged. The classifier test
+`only_a_server_that_is_away_is_worth_asking_again` failed on 24459 before
+the fix. The two live tests passed in separate processes. The failure
+under load was observed at the store boundary, not reproduced over HTTP.
+
+## F-234
+
+**Two clinical 503 responses omit the retry delay.** Medium.
+Applies to `fhir-axum` 0.6.0. Found and fixed in source on 2026-12-25.
+
+Before store initialisation and when the store refused a disclosure record,
+the server returned a transient `OperationOutcome` without the `Retry-After`
+header required by `SV2.4`. Both paths now use the same two-second delay as
+other store outages. The default disclosure policy still withholds stored
+content (`SV3.12`).
+
+The controller test reproduced the missing header before initialisation.
+The request test `a_read_whose_disclosure_cannot_be_recorded_is_refused`
+reproduced it by blocking access-log inserts in SQLite. It checks the delay
+on reads, history, search, export downloads and conditional requests.
+
+## F-235
+
+**Oracle intermittently rejects a newly created session pool.** Medium.
+Observed on 2026-12-25 with Oracle Free, Instant Client on macOS and
+`fhir-oracle-store` 0.7.6 with the F-233 fix.
+
+The Oracle run of `fhir-axum/tests/live_backend.rs` connected and then failed
+in `drop_schema` with [ORA-24416](https://docs.oracle.com/en/error-help/db/ora-24416/)
+before the test cut its connection. A store test run also saw this error.
+The full serial store run passed. Two fresh disposable databases passed
+the HTTP outage and recovery test, one with two Tokio workers and one
+with the default worker count.
+
+On a single disposable instance, 40 new pools each passed their first
+`OracleStore::ping` (`SELECT 1 FROM DUAL`). Four processes created ten
+pools apiece with 16, 2, 2 and 16 Tokio workers respectively. This did
+not isolate the cause. The error remains distinct from the timeout in
+[F-233](#f-233). No write retries were added.
+
+**Fixed 2026-12-25** in 0.7.7 (`M14.19b`). At a load of 180 to 340, 7 of 120 pools
+opened one after the other held no session. Each took 3 seconds to open and was
+reported as a success. The server saw no attempt to connect. Every request to such a
+pool failed at once, and still did when asked again over the next 2 seconds, yet
+`connect` returned it as a working store. Why Oracle's client gives up is not known;
+starving one process of processor time did not cause it.
+
+A pool must now give out a session before it is used. One that cannot is replaced for at
+most 20 seconds, and then `connect` fails. It is not freed, because Oracle's client
+may still use its memory: in a first version that freed it, one test panicked while
+unpacking a constant file, and never again. That this was the cause is likely and not
+proved. Test: `a_pool_that_opened_dead_is_built_again`, with stand-ins for the pools.
 
 ## Withheld 2026-12-22
 
