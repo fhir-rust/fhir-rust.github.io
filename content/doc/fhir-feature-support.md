@@ -10,9 +10,9 @@ page is the defect:
 - the database ports' [conformance matrix](../spec/databases/conformance-matrix.md)
   and [search section](../spec/databases/06-search.md) (`P6.x`).
 
-Compiled 2026-11-17 (updated 2026-12-08). It is a statement about **what the
-specifications say is served**, not a fresh test run — see [What this page is
-not](#what-this-page-is-not).
+Compiled 2026-11-17 (updated 2026-12-29). This page summarizes the
+specifications and identifies the tests and map counts behind the search
+inventory. See [What this page is not](#what-this-page-is-not).
 For a running server the authoritative, machine-readable answer is
 `GET /{version}/metadata`, which `SV2.8`–`SV2.10` require to declare every
 interaction the router serves and no others, and a test
@@ -74,8 +74,7 @@ Errors are `OperationOutcome`s that never echo a submitted value (`SV2.6`,
 
 Search is specified in `P6.1`–`P6.9` and compiled by the shared generator, so
 the *shape* is common to all six ports; the per-engine operation exists in all
-six (`search` / `search_full` are `•` in the matrix; `search_page` is `~` on
-Oracle).
+six (`search`, `search_full` and `search_page` are `•` in the matrix).
 
 | Feature | Status | Basis |
 | --- | :-: | --- |
@@ -88,18 +87,72 @@ Oracle).
 | `date` on partial-precision point values | • | `eq` uses full-span containment and sub-day queries against `DATE` columns compare against the start instant (`P6.2i`, **F-119**, **F-157**); `Period` `eq` remains overlap |
 | date prefixes `eq ne lt gt ge le sa eb` | • specified | `P6.2`; unsupported prefixes (e.g. `ap`) return `StoreError::Unsupported` / `400` |
 | token `system\|code` | • | `P6.2` |
+| number and quantity equality | • | `5.0` matches values from 4.95 inclusive to 5.05 exclusive. `ne` uses the complement. Exponent notation retains exact comparison (**F-110**) |
 | `_count` (default 50, max 1000), `_offset`, `_total` | • | `P6.3`, `SV2.12` |
 | `_id`, `_lastUpdated` | • | `P6.3`; served on every resource and declared in `CapabilityStatement.rest[0].resource[i].searchParam` (`SV2.9`) |
 | `_sort` | ~ | `P6.3`; library `search_page` `SortKey` on base-table columns; refused over HTTP by `fhir-axum` (`SV2.12a`, `SV2.13`) |
 | `_include` / `_revinclude`, one hop | • | `SV2.16`; `:iterate` refused; relative references only; more than 1,000 included resources refused `400` |
-| chained reference search | ~ | works on mssql and was found broken once and fixed (**F-65**); the matrix lists deeper chained coverage as open |
+| chained reference search | ~ | All six stores serve one hop with an explicit type, e.g. `Observation?subject:Patient.family=Smith`. An untyped chain or a second hop returns `400` |
 | search modifiers | • / ~ | see [Search modifiers](#search-modifiers) below |
 | `_elements`, `_summary` | — | not in `SV2`; proposed in `tasks.md` |
 | `_has`, `_filter`, `_text`, `_content`, `_list` | — | not in `P6` |
-| unsupported parameter | refused by name | `SV2.13` (the HTTP layer); `P6.5` allows the library to warn instead |
+| unsupported parameter | refused by name | `P6.5` requires `StoreError::Unsupported`, mapped to HTTP 400 by `SV2.13` |
 
-Every search value is bound as a parameter, never concatenated (`P6.8`), and
-include expansion is capped with the truncation reported (`P6.7`).
+Every search value is bound as a parameter (`P6.8`). The HTTP server refuses
+expansion beyond the include limit with a `too-costly` OperationOutcome
+(`P6.7`, `SV2.16`).
+
+The bundled R4 and R5 maps restrict `Observation?patient=shared` to
+`Patient/shared`. The R3 definition allows both Patient and Group. Use
+`patient:Patient=shared` to restrict that search to Patient on R3.
+`Observation?subject=shared` accepts both types on all three releases.
+
+### Compiled search parameters
+
+Each cell counts resource and parameter pairs with at least one compiled
+target, out of all pairs of that kind in the bundled map. On 2026-12-29
+the parameter names, kinds and compilation status agreed across PostgreSQL,
+SQLite, MySQL, MariaDB, SQL Server and Oracle for each release. The
+server adds `_id` and `_lastUpdated` separately (`SV2.9`). Run
+`python3 scripts/check-map-sizes.py --deferred r5` from the repository
+root to list the uncompiled pairs for R5. Use `r3` or `r4` for older releases.
+
+<!-- search-coverage -->
+
+| Kind | R3 | R4 | R5 |
+| --- | ---: | ---: | ---: |
+| Token | 519/522 | 667/668 | 807/814 |
+| Reference | 464/466 | 515/517 | 592/595 |
+| String | 172/172 | 199/199 | 214/214 |
+| Date | 126/126 | 139/139 | 149/151 |
+| URI | 46/46 | 55/55 | 61/63 |
+| Quantity | 9/10 | 40/40 | 43/44 |
+| Number | 7/8 | 6/6 | 4/4 |
+| Composite | 0/12 | 0/72 | 0/84 |
+| Special | — | 0/1 | 0/3 |
+| **Total** | **1,343/1,362** | **1,621/1,697** | **1,870/1,972** |
+
+<!-- /search-coverage -->
+
+In R4, `InsurancePlan?name=ocean` matches a plan named `Océan Santé`
+or a plan with that alias. A plan that matches more than once appears
+only once. Use `name:exact` for the original spelling. Existing R4
+databases need an `upgrade` to index aliases already on file.
+
+In R5, `Appointment?requested-period=2030-03-20` matches an Appointment
+if any requested period overlaps that day. A gap between periods does
+not match. A missing start or end leaves that bound open. A resource
+without a requested period does not match. The separate `Appointment.date`
+expression uses `first()` and remains unsupported.
+
+The [shared R5 HTTP tests](../fhir-axum/tests/requests/backend_contract.rs)
+exercise chains from both base and child tables. In R5 a valid chain to an
+excluded type, such as `Observation?patient:Group.name=Smith`, matches
+nothing. An unsupported modifier on that same chain returns `400`. R4
+does not define a `name` search parameter on Group, so the first query
+also returns `400` there.
+The tests also check forward and reverse includes, type filters, duplicate
+references, page boundaries and match totals (`SV2.16`).
 
 ### Search modifiers
 
@@ -114,8 +167,9 @@ to broaden the match set):
 | `string:exact` | • | • | • | • | • | • | Case- and accent-exact equality (`P6.2c`) |
 | `string:contains` | • | • | • | • | • | ~ | Uses folded/digest column where present; Oracle refuses bare `CLOB` without a folded column |
 | `reference:<ResourceType>` | • | • | • | • | • | • | Restricts bare ids and checks `Type/id`; refused on URL or `#fragment` values |
-| `token`, `date`, `number`, `quantity`, `uri`, `_id`, `_lastUpdated` modifiers | — | — | — | — | — | — | No modifiers served; any modifier returns `Unsupported` / `400` |
-| `:not`, `:missing`, `:above`, `:below`, `:in`, `:not-in`, `:of-type`, `:identifier` | — | — | — | — | — | — | Explicitly refused (`Unsupported` / `400`), never ignored |
+| `uri:below` | • | • | • | • | • | • | Matches the URI itself and slash-delimited descendants. An empty value is refused |
+| `token`, `date`, `number`, `quantity`, `_id`, `_lastUpdated` modifiers | — | — | — | — | — | — | No modifiers served; any modifier returns `Unsupported` / `400` |
+| `:not`, `:missing`, `:above`, `:in`, `:not-in`, `:of-type`, `:identifier` | — | — | — | — | — | — | Explicitly refused (`Unsupported` / `400`), never ignored |
 
 ## Operations
 
@@ -157,9 +211,9 @@ claim about what has been verified, not about what the code contains (`C0.8`).
 
 ## What this page is not
 
-- **Not a test result.** Nothing on this page was re-run when it was written.
-  `•` means a requirement says it is served and the matrix or a named test
-  backs it; `?` means nobody has inventoried it.
+- **Not a full test report.** The map counts measure compilation. The
+  shared requests exercise selected parameters on R5. See the conformance
+  matrix for the evidence behind each port's other claims.
 - **Not a clinical or regulatory compliance statement.** Mapping to regulatory
   controls is [`13-compliance-mapping.md`](../spec/databases/13-compliance-mapping.md).
   Nothing here is endorsed by HL7®.
