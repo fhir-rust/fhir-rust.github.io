@@ -40,6 +40,13 @@ terminates a request, so it is the only one that can turn a credential into an
   was the default: a deployment that forgot the variable ran unauthenticated
   while looking configured, and the only signal was a log line at boot.
 
+- **SV3.5a** The expected issuer (`FHIR_AXUM_PASETO_ISSUER`) and audience
+  (`FHIR_AXUM_PASETO_AUDIENCE`) are optional. Where one is set, a token whose
+  claim is missing or differs MUST be refused. `start` MUST log a warning
+  when the audience is not set: a token made for another service that the same
+  key signs is then accepted. Every setting the server reads MUST be in its
+  README. *Added 2027-01-01 (audit 2026-12-31).*
+
 - **SV3.6** A trusted header MUST NOT be reintroduced as an alternative. Such a
   header is only as trustworthy as the guarantee that nothing else can reach the
   port — a guarantee that lives in network configuration this service cannot
@@ -76,6 +83,20 @@ terminates a request, so it is the only one that can turn a credential into an
   logging MAY set `FHIR_AXUM_DISCLOSURE_FAIL_OPEN=true` (validated at startup
   per `SV4.1` and logged as a warning at boot), under which the failure is
   logged and the response is served.
+
+  *Amended 2026-12-31.* Each resource that a list response returns MUST also
+  have a record of its own, with its type, its id and, for a search or an
+  export, its version: every match and every `_include` or `_revinclude` entry
+  of a search; each resource in a type or system history, once, with the number
+  of its versions returned; and each resource in an `$export` file. A search or
+  a history writes these in one store call with the record of the request
+  (`log_access_batch`). An export file is recorded in parts, each before it is
+  sent, and a part that cannot be recorded cuts the download short of its
+  `Content-Length`. Fail-closed applies to them as to the record of the request.
+  Not every store writes a batch in one transaction, so a failure part way can
+  leave records of resources that were then not sent. Until then a search
+  recorded only the type it searched and a count, and the log could not say who
+  had seen a given patient.
 
 ## What this crate does not do
 
